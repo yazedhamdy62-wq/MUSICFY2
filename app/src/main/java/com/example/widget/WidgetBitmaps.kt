@@ -71,6 +71,50 @@ object WidgetBitmaps {
     fun circleThumb(art: Bitmap, size: Int): Bitmap = roundedThumb(art, size, size / 2f)
 
     // ---------------------------------------------------------------------------------------
+    // Plain liquid glass (no cover art): the wallpaper shows through the tint
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * Frosted glass card without any cover art behind it. The bitmap keeps real alpha, so the
+     * launcher wallpaper stays visible under the same smoky tint (#262626 @ 70%), sheen and rim
+     * the in-app mini player / bottom bar use.
+     */
+    fun plainGlassBackground(w: Int, h: Int, pxPerDp: Float): Bitmap {
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val radius = min(26f * pxPerDp, min(w, h) / 2f)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // 1) smoky tint
+        paint.color = 0xB3262626.toInt()
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        // 2) soft sheen on the upper half
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h * 0.55f,
+            0x24FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        // 3) thin light rim (same gradient family as the in-app glass rim)
+        paint.shader = LinearGradient(
+            0f, 0f, w.toFloat(), h.toFloat(),
+            intArrayOf(0x66FFFFFF.toInt(), 0x1AFFFFFF, 0x33FFFFFF),
+            null, Shader.TileMode.CLAMP
+        )
+        paint.style = Paint.Style.STROKE
+        val stroke = max(1f, 1.2f * pxPerDp)
+        paint.strokeWidth = stroke
+        val half = stroke / 2f
+        canvas.drawRoundRect(
+            RectF(half, half, w - half, h - half),
+            max(0f, radius - half), max(0f, radius - half), paint
+        )
+        return out
+    }
+
+    // ---------------------------------------------------------------------------------------
     // Design 2: liquid glass card
     // ---------------------------------------------------------------------------------------
 
