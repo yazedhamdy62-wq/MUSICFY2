@@ -196,9 +196,9 @@ object ModernWidgets {
 
     private fun renderGlass(context: Context, manager: AppWidgetManager, id: Int, s: WState, art: Bitmap?) {
         val size = sizeFor(context, manager, id, 320, 190)
-        val key = "g|$artKey|${size.w}x${size.h}"
+        val key = "gp|${size.w}x${size.h}"
         val bg = bgCache.get(key)
-            ?: WidgetBitmaps.glassBackground(art, size.w, size.h, size.pxPerDp).also { bgCache.put(key, it) }
+            ?: WidgetBitmaps.plainGlassBackground(size.w, size.h, size.pxPerDp).also { bgCache.put(key, it) }
 
         val views = RemoteViews(context.packageName, R.layout.widget_glass)
         views.setImageViewBitmap(R.id.w_bg, bg)
@@ -212,21 +212,26 @@ object ModernWidgets {
 
         fillCommon(context, views, s)
         views.setImageViewResource(R.id.w_play, if (s.playing) R.drawable.ic_wg_pause else R.drawable.ic_wg_play)
+        views.setImageViewResource(
+            R.id.w_like,
+            if (s.liked) R.drawable.ic_wg_heart_green else R.drawable.ic_wg_heart_outline
+        )
 
         views.setOnClickPendingIntent(R.id.w_replay, broadcast(context, ACTION_REPLAY, 311))
         views.setOnClickPendingIntent(R.id.w_prev, broadcast(context, ACTION_PREV, 312))
         views.setOnClickPendingIntent(R.id.w_play, broadcast(context, ACTION_PLAY_PAUSE, 313))
         views.setOnClickPendingIntent(R.id.w_next, broadcast(context, ACTION_NEXT, 314))
         views.setOnClickPendingIntent(R.id.w_share, sharePendingIntent(context, 315))
+        views.setOnClickPendingIntent(R.id.w_like, broadcast(context, ACTION_LIKE, 316))
 
         manager.updateAppWidget(id, views)
     }
 
     private fun renderCover(context: Context, manager: AppWidgetManager, id: Int, s: WState, art: Bitmap?) {
         val size = sizeFor(context, manager, id, 210, 210)
-        val key = "c|$artKey|${size.w}x${size.h}"
+        val key = "cp|${size.w}x${size.h}"
         val bg = bgCache.get(key)
-            ?: WidgetBitmaps.coverBackground(art, size.w, size.h, size.pxPerDp).also { bgCache.put(key, it) }
+            ?: WidgetBitmaps.plainGlassBackground(size.w, size.h, size.pxPerDp).also { bgCache.put(key, it) }
 
         val views = RemoteViews(context.packageName, R.layout.widget_cover)
         views.setImageViewBitmap(R.id.w_bg, bg)
