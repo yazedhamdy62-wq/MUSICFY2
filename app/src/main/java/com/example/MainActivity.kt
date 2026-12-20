@@ -938,21 +938,35 @@ fun MusicfyApp(audioPlayer: AudioPlayerController) {
                             }
                         },
                         onChangeCustomCover = { uriString ->
-                            val updated = targetSong.copy(
-                                coverType = CoverArtType.CUSTOM_IMAGE,
-                                customImageUri = uriString
-                            )
-                            songsList = songsList.map { if (it.id == targetSong.id) updated else it }
-                            audioPlayer.updateCurrentSongData(updated)
-                            scope.launch(Dispatchers.IO) {
-                                musicRepository.updateSongDetails(
-                                    songId = targetSong.id,
-                                    coverType = CoverArtType.CUSTOM_IMAGE,
-                                    customImageUri = uriString
-                                )
-                            }
+                            // The picker's URI stops working once the app restarts, so the image is
+                            // copied into app storage first and only the copy is saved.
                             scope.launch {
-                                snackbarHostState.showSnackbar(strings.coverUpdatedSuccess)
+                                val savedUri = withContext(Dispatchers.IO) {
+                                    CustomCoverStore.importPickedCover(
+                                        context = context,
+                                        songId = targetSong.id,
+                                        source = Uri.parse(uriString)
+                                    )
+                                }
+                                if (savedUri == null) {
+                                    snackbarHostState.showSnackbar(strings.coverSaveFailed)
+                                } else {
+                                    val base = songsList.find { it.id == targetSong.id } ?: targetSong
+                                    val updated = base.copy(
+                                        coverType = CoverArtType.CUSTOM_IMAGE,
+                                        customImageUri = savedUri
+                                    )
+                                    songsList = songsList.map { if (it.id == targetSong.id) updated else it }
+                                    audioPlayer.updateCurrentSongData(updated)
+                                    withContext(Dispatchers.IO) {
+                                        musicRepository.updateSongDetails(
+                                            songId = targetSong.id,
+                                            coverType = CoverArtType.CUSTOM_IMAGE,
+                                            customImageUri = savedUri
+                                        )
+                                    }
+                                    snackbarHostState.showSnackbar(strings.coverUpdatedSuccess)
+                                }
                             }
                         },
                         onEditTitleAndArtist = { newTitle, newArtist ->
