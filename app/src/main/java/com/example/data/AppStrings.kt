@@ -160,6 +160,12 @@ data class AppStrings(
             "Accueil" -> "Couverture mise à jour avec succès"
             else -> "تم تغيير غلاف الأغنية بنجاح"
         }
+    val coverSaveFailed: String
+        get() = when (navHome) {
+            "Home" -> "Couldn't save this image. Try another one."
+            "Accueil" -> "Impossible d'enregistrer cette image. Essayez-en une autre."
+            else -> "مش قادر أحفظ الصورة دي، جرب صورة تانية"
+        }
     val onlineLyricsBtn: String
         get() = when (navHome) {
             "Home" -> "Search online"
