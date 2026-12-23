@@ -285,6 +285,49 @@ data class AppStrings(
     val songInfoUpdated: String
         get() = tr("تم تعديل بيانات الأغنية", "Song info updated", "Informations du titre mises à jour")
 
+    // Changing the real file behind a song (its name on the device and its embedded tags)
+    val songFileRenamedWithTags: String
+        get() = tr(
+            "اتغيّر اسم الملف على الجهاز، والغلاف والعنوان اتكتبوا جوه الملف",
+            "File renamed on the device, with the cover and title written inside it",
+            "Fichier renommé sur l'appareil, pochette et titre écrits dedans"
+        )
+
+    val songFileRenamedOnly: String
+        get() = tr(
+            "اتغيّر اسم الملف على الجهاز، بس الغلاف مش اتكتب جوه الملف",
+            "File renamed on the device, but the cover was not written inside it",
+            "Fichier renommé, mais la pochette n'a pas été écrite dedans"
+        )
+
+    val songFileFailed: String
+        get() = tr(
+            "مقدرتش أغيّر الملف، فمفيش حاجة اتغيرت. جرب تاني",
+            "Couldn't change the file, so nothing was changed. Try again.",
+            "Impossible de modifier le fichier, rien n'a changé. Réessayez."
+        )
+
+    val songFilePermissionNeeded: String
+        get() = tr(
+            "مفيش حاجة اتغيرت. من غير موافقتك على رسالة النظام مش هينفع أعدّل الملف",
+            "Nothing was changed: without your OK on the system prompt the file can't be modified",
+            "Rien n'a changé : sans votre accord sur la demande du système, le fichier ne peut pas être modifié"
+        )
+
+    val coverSavedInFile: String
+        get() = tr(
+            "الغلاف اتغير واتكتب جوه الملف كمان",
+            "Cover changed and written inside the file too",
+            "Pochette changée et écrite aussi dans le fichier"
+        )
+
+    val coverSavedInAppOnly: String
+        get() = tr(
+            "الغلاف اتغير جوه التطبيق، بس مش اتكتب جوه الملف",
+            "Cover changed inside the app, but not written into the file",
+            "Pochette changée dans l'app, mais pas écrite dans le fichier"
+        )
+
     fun sleepTimerSet(mins: Int): String =
         tr("تم ضبط مؤقت النوم على $mins دقيقة", "Sleep timer set to $mins minutes", "Minuteur réglé sur $mins minutes")
 

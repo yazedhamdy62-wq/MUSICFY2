@@ -72,6 +72,17 @@ sealed class Screen(val destination: AppNavDestination) {
     data class PlaylistDetail(val playlist: Playlist) : Screen(AppNavDestination.LIBRARY)
 }
 
+/** A change that has to reach the real audio file of a song, not only the app's database. */
+private data class SongFileEditRequest(
+    val songId: String,
+    val newTitle: String? = null,
+    val newArtist: String? = null,
+    val coverFile: java.io.File? = null,
+    val renameBase: String? = null,
+    val applyNameChange: Boolean = false,
+    val askedPermission: Boolean = false
+)
+
 class MainActivity : ComponentActivity() {
     private lateinit var audioPlayerController: AudioPlayerController
 
@@ -283,6 +294,122 @@ fun MusicfyApp(audioPlayer: AudioPlayerController) {
             scope.launch {
                 snackbarHostState.showSnackbar(strings.deleteConfirmed)
             }
+        }
+    }
+
+    // Changing a song used to stop at the app's database, so the file on the device kept its old
+    // name and its old cover and both showed up again when the song was shared. These two paths
+    // change the file itself: the name through MediaStore (the system asks the user's permission
+    // for files the app did not create) and the title, artist and cover inside the file's tags.
+    var pendingFileEdit by remember { mutableStateOf<SongFileEditRequest?>(null) }
+    val fileEditPermissionRef = remember { mutableStateOf<((android.content.IntentSender) -> Unit)?>(null) }
+
+    fun runSongFileEdit(request: SongFileEditRequest) {
+        val target = songsList.find { it.id == request.songId } ?: return
+        val isCurrent = currentSong.id == target.id
+        val wasPlaying = isPlaying
+        val position = audioPlayer.currentPositionSec.value
+        if (isCurrent) {
+            // Let go of the file before it is rewritten, then come back to the same spot.
+            audioPlayer.restorePlaybackState(
+                song = currentSong,
+                queue = audioPlayer.queue.value,
+                positionSec = position,
+                isShuffle = isShuffle,
+                isRepeat = isRepeat
+            )
+        }
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                SongFileEditor.edit(
+                    context = context,
+                    song = target,
+                    newTitle = request.newTitle,
+                    newArtist = request.newArtist,
+                    coverFile = request.coverFile,
+                    renameBase = request.renameBase
+                )
+            }
+            when (outcome.status) {
+                SongFileEditor.Status.NEEDS_PERMISSION -> {
+                    val sender = outcome.permission
+                    val launch = fileEditPermissionRef.value
+                    if (sender != null && launch != null && !request.askedPermission) {
+                        pendingFileEdit = request.copy(askedPermission = true)
+                        launch(sender)
+                    } else {
+                        pendingFileEdit = null
+                        snackbarHostState.showSnackbar(
+                            if (request.applyNameChange) strings.songFileFailed else strings.coverSavedInAppOnly
+                        )
+                        if (isCurrent && wasPlaying) audioPlayer.play()
+                    }
+                }
+
+                SongFileEditor.Status.FAILED, SongFileEditor.Status.NO_FILE -> {
+                    snackbarHostState.showSnackbar(
+                        if (request.applyNameChange) strings.songFileFailed else strings.coverSavedInAppOnly
+                    )
+                    if (isCurrent && wasPlaying) audioPlayer.play()
+                }
+
+                SongFileEditor.Status.DONE -> {
+                    var updated = target
+                    if (request.applyNameChange && request.newTitle != null) {
+                        updated = updated.copy(
+                            title = request.newTitle,
+                            artist = request.newArtist ?: updated.artist
+                        )
+                        withContext(Dispatchers.IO) {
+                            musicRepository.updateSongDetails(
+                                songId = updated.id,
+                                customTitle = request.newTitle,
+                                customArtist = request.newArtist
+                            )
+                        }
+                    }
+                    if (outcome.filePath != null || outcome.contentUri != null) {
+                        updated = updated.copy(
+                            filePath = outcome.filePath ?: updated.filePath,
+                            contentUri = outcome.contentUri ?: updated.contentUri
+                        )
+                    }
+                    songsList = songsList.map { if (it.id == updated.id) updated else it }
+                    if (isCurrent) audioPlayer.updateCurrentSongData(updated)
+                    if (isCurrent && wasPlaying) audioPlayer.play()
+                    snackbarHostState.showSnackbar(
+                        when {
+                            request.applyNameChange && outcome.tagsWritten -> strings.songFileRenamedWithTags
+                            request.applyNameChange -> strings.songFileRenamedOnly
+                            outcome.tagsWritten -> strings.coverSavedInFile
+                            else -> strings.coverSavedInAppOnly
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    val fileEditPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingFileEdit
+        pendingFileEdit = null
+        if (pending != null) {
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                runSongFileEdit(pending)
+            } else {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        if (pending.applyNameChange) strings.songFilePermissionNeeded else strings.coverSavedInAppOnly
+                    )
+                }
+            }
+        }
+    }
+    SideEffect {
+        fileEditPermissionRef.value = { sender ->
+            fileEditPermissionLauncher.launch(IntentSenderRequest.Builder(sender).build())
         }
     }
 
@@ -965,24 +1092,29 @@ fun MusicfyApp(audioPlayer: AudioPlayerController) {
                                             customImageUri = savedUri
                                         )
                                     }
-                                    snackbarHostState.showSnackbar(strings.coverUpdatedSuccess)
+                                    // The same image is written inside the audio file, so a shared
+                                    // song carries the new cover instead of the old one.
+                                    runSongFileEdit(
+                                        SongFileEditRequest(
+                                            songId = targetSong.id,
+                                            coverFile = Uri.parse(savedUri).path?.let { java.io.File(it) }
+                                        )
+                                    )
                                 }
                             }
                         },
                         onEditTitleAndArtist = { newTitle, newArtist ->
-                            val updated = targetSong.copy(title = newTitle, artist = newArtist)
-                            songsList = songsList.map { if (it.id == targetSong.id) updated else it }
-                            audioPlayer.updateCurrentSongData(updated)
-                            scope.launch(Dispatchers.IO) {
-                                musicRepository.updateSongDetails(
+                            // The new name goes to the real file too, so it keeps it everywhere:
+                            // when it is shared, in a file manager, in any other player.
+                            runSongFileEdit(
+                                SongFileEditRequest(
                                     songId = targetSong.id,
-                                    customTitle = newTitle,
-                                    customArtist = newArtist
+                                    newTitle = newTitle,
+                                    newArtist = newArtist,
+                                    renameBase = SongFileEditor.sanitizeBaseName(newTitle),
+                                    applyNameChange = true
                                 )
-                            }
-                            scope.launch {
-                                snackbarHostState.showSnackbar(strings.songInfoUpdated)
-                            }
+                            )
                         },
                         onDeleteSong = {
                             deleteSongs(listOf(targetSong.id))
